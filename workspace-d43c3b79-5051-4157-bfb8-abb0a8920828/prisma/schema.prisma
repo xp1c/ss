@@ -1,0 +1,194 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// أنواع المستخدمين
+enum UserRole {
+  CITIZEN    // مواطن
+  EMPLOYEE   // موظف حكومي
+  ADMIN      // مدير النظام
+}
+
+// حالات البلاغ
+enum ReportStatus {
+  PENDING      // قيد المراجعة
+  IN_PROGRESS  // جاري المعالجة
+  COMPLETED    // تم الإنهاء
+  REJECTED     // مرفوض
+}
+
+// المستخدمين
+model User {
+  id            String      @id @default(cuid())
+  email         String      @unique
+  password      String
+  name          String
+  phone         String      @unique
+  role          UserRole    @default(CITIZEN)
+  isActive      Boolean     @default(false)
+  ministryId    String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  
+  ministry      Ministry?   @relation("MinistryEmployees", fields: [ministryId], references: [id])
+  reports       Report[]    @relation("CitizenReports")
+  assignedReports Report[]  @relation("EmployeeReports")
+  notifications Notification[]
+  otpCodes      OTPCode[]
+  
+  @@map("users")
+}
+
+// الوزارات
+model Ministry {
+  id          String    @id @default(cuid())
+  nameAr      String    @unique
+  nameEn      String?
+  description String?
+  logo        String?
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  
+  employees   User[]    @relation("MinistryEmployees")
+  reports     Report[]
+  
+  @@map("ministries")
+}
+
+// أنواع البلاغات
+model ReportType {
+  id          String    @id @default(cuid())
+  nameAr      String
+  nameEn      String?
+  description String?
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  
+  reports     Report[]
+  
+  @@map("report_types")
+}
+
+// البلاغات
+model Report {
+  id            String        @id @default(cuid())
+  referenceNumber String      @unique
+  title         String
+  description   String
+  location      String?
+  latitude      Float?
+  longitude     Float?
+  status        ReportStatus  @default(PENDING)
+  citizenId     String
+  ministryId    String
+  typeId        String
+  assignedToId  String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  completedAt   DateTime?
+  
+  citizen       User          @relation("CitizenReports", fields: [citizenId], references: [id])
+  ministry      Ministry      @relation(fields: [ministryId], references: [id])
+  type          ReportType    @relation(fields: [typeId], references: [id])
+  assignedTo    User?         @relation("EmployeeReports", fields: [assignedToId], references: [id])
+  attachments   Attachment[]
+  notes         ReportNote[]
+  statusHistory ReportStatusHistory[]
+  
+  @@map("reports")
+}
+
+// مرفقات البلاغ
+model Attachment {
+  id        String    @id @default(cuid())
+  reportId  String
+  fileName  String
+  filePath  String
+  fileType  String
+  fileSize  Int
+  createdAt DateTime  @default(now())
+  
+  report    Report    @relation(fields: [reportId], references: [id])
+  
+  @@map("attachments")
+}
+
+// ملاحظات البلاغ
+model ReportNote {
+  id        String    @id @default(cuid())
+  reportId  String
+  userId    String
+  content   String
+  isInternal Boolean  @default(false)
+  createdAt DateTime  @default(now())
+  
+  report    Report    @relation(fields: [reportId], references: [id])
+  
+  @@map("report_notes")
+}
+
+// سجل تغييرات حالة البلاغ
+model ReportStatusHistory {
+  id          String      @id @default(cuid())
+  reportId    String
+  status      ReportStatus
+  changedBy   String
+  note        String?
+  createdAt   DateTime    @default(now())
+  
+  report      Report      @relation(fields: [reportId], references: [id])
+  
+  @@map("report_status_history")
+}
+
+// الإشعارات
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  title     String
+  message   String
+  type      String    // report_update, new_report, etc.
+  isRead    Boolean   @default(false)
+  link      String?
+  createdAt DateTime  @default(now())
+  
+  user      User      @relation(fields: [userId], references: [id])
+  
+  @@map("notifications")
+}
+
+// رموز التحقق OTP
+model OTPCode {
+  id        String    @id @default(cuid())
+  userId    String
+  code      String
+  type      String    // verification, password_reset
+  expiresAt DateTime
+  used      Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  
+  user      User      @relation(fields: [userId], references: [id])
+  
+  @@map("otp_codes")
+}
+
+// إعدادات النظام
+model SystemSetting {
+  id        String    @id @default(cuid())
+  key       String    @unique
+  value     String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  
+  @@map("system_settings")
+}
